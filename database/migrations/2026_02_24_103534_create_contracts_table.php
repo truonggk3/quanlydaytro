@@ -23,6 +23,12 @@ return new class extends Migration {
 
             $table->text('service_note')->nullable(); // phí dịch vụ
 
+            // File hợp đồng
+            $table->string('contract_file')->nullable();
+
+            // Trạng thái hợp đồng, cần có trước khi file alter phía sau chạy
+            $table->enum('status', ['pending', 'active', 'expired', 'cancelled'])->default('pending');
+
             $table->timestamps();
 
         });

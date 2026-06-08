@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Tenant;
 
 use App\Http\Controllers\Controller;
+use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Facades\Storage;
 use App\Models\Tenant;
 use App\Models\Invoice;
@@ -13,57 +14,61 @@ class TenantBillController extends Controller
 {
     public function index()
     {
-        $tenant = Tenant::where('user_id', auth()->id())->firstOrFail();
+        $tenant = Tenant::where('user_id', auth()->id())->first();
 
-        // Lấy danh sách room_id mà tenant này đang/đã có hợp đồng
-        $roomIds = Contract::where('tenant_id', $tenant->id)
-            ->whereIn('status', ['active', 'expired'])
-            ->pluck('room_id')
-            ->unique()
-            ->values()
-            ->toArray();
+        if (!$tenant) {
+            return view('tenant.bills.index', [
+                'tenant' => null,
+                'invoices' => collect(),
+            ]);
+        }
 
-        // Lấy invoices theo room_id của contract
-        $invoices = Invoice::with(['contract.room', 'contract.tenant.user'])
-            ->whereHas('contract', function ($q) use ($roomIds) {
-                $q->whereIn('room_id', $roomIds);
-            })
-            ->orderByDesc('year')
-            ->orderByDesc('month')
-            ->orderByDesc('id')
-            ->get();
+        $contractIds = Contract::where('tenant_id', $tenant->id)
+            ->pluck('id');
 
-        // Lấy payment mới nhất theo từng invoice
-        $latestPayments = Payment::whereIn('invoice_id', $invoices->pluck('id'))
-            ->orderByDesc('id')
-            ->get()
-            ->groupBy('invoice_id')
-            ->map(function ($items) {
-                return $items->first();
+        $query = Invoice::query()
+            ->whereIn('contract_id', $contractIds)
+            ->orderByDesc('id');
+
+        if (method_exists(Invoice::class, 'with')) {
+            $query->with(['contract']);
+        }
+
+        $invoices = $query->get();
+
+        if (Schema::hasTable('payments') && class_exists(Payment::class)) {
+            $latestPayments = Payment::whereIn('invoice_id', $invoices->pluck('id'))
+                ->orderByDesc('id')
+                ->get()
+                ->groupBy('invoice_id')
+                ->map(function ($items) {
+                    return $items->first();
+                });
+
+            $invoices->transform(function ($invoice) use ($latestPayments) {
+                $invoice->latest_payment = $latestPayments[$invoice->id] ?? null;
+                return $invoice;
             });
+        }
 
-        $invoices->transform(function ($invoice) use ($latestPayments) {
-            $invoice->latest_payment = $latestPayments[$invoice->id] ?? null;
-            return $invoice;
-        });
-
-        return view('tenant.bills.index', compact('invoices'));
+        return view('tenant.bills.index', compact('tenant', 'invoices'));
     }
 
     public function view(Invoice $invoice)
     {
-        $this->authorizeInvoiceByRoom($invoice);
+        $this->authorizeInvoice($invoice);
 
         if (!$invoice->invoice_file) {
-            abort(404, 'Chưa có file hóa đơn');
+            abort(404, 'Chưa có file hóa đơn.');
         }
 
         $relative = str_replace('storage/', '', $invoice->invoice_file);
-        $path = Storage::disk('public')->path($relative);
 
-        if (!file_exists($path)) {
-            abort(404, 'File hóa đơn không tồn tại');
+        if (!Storage::disk('public')->exists($relative)) {
+            abort(404, 'File hóa đơn không tồn tại.');
         }
+
+        $path = Storage::disk('public')->path($relative);
 
         return response()->file($path, [
             'Content-Type' => 'application/pdf',
@@ -73,36 +78,37 @@ class TenantBillController extends Controller
 
     public function download(Invoice $invoice)
     {
-        $this->authorizeInvoiceByRoom($invoice);
+        $this->authorizeInvoice($invoice);
 
         if (!$invoice->invoice_file) {
-            abort(404, 'Chưa có file hóa đơn');
+            abort(404, 'Chưa có file hóa đơn.');
         }
 
         $relative = str_replace('storage/', '', $invoice->invoice_file);
-        $path = Storage::disk('public')->path($relative);
 
-        if (!file_exists($path)) {
-            abort(404, 'File hóa đơn không tồn tại');
+        if (!Storage::disk('public')->exists($relative)) {
+            abort(404, 'File hóa đơn không tồn tại.');
         }
+
+        $path = Storage::disk('public')->path($relative);
 
         return response()->download($path, basename($path), [
             'Content-Type' => 'application/pdf',
         ]);
     }
 
-    private function authorizeInvoiceByRoom(Invoice $invoice): void
+    private function authorizeInvoice(Invoice $invoice): void
     {
         $tenant = Tenant::where('user_id', auth()->id())->firstOrFail();
-        $roomIdOfInvoice = (int) ($invoice->contract?->room_id);
 
-        $hasRoom = Contract::where('tenant_id', $tenant->id)
-            ->whereIn('status', ['active', 'expired'])
-            ->where('room_id', $roomIdOfInvoice)
-            ->exists();
+        $invoice->loadMissing('contract');
 
-        if (!$hasRoom) {
-            abort(403, 'Bạn không có quyền xem hóa đơn của phòng này.');
+        if (!$invoice->contract) {
+            abort(404, 'Hóa đơn chưa liên kết với hợp đồng.');
+        }
+
+        if ((int) $invoice->contract->tenant_id !== (int) $tenant->id) {
+            abort(403, 'Bạn không có quyền xem hóa đơn này.');
         }
     }
 }

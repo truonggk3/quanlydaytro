@@ -8,8 +8,13 @@ use Illuminate\Support\Facades\Auth;
 | CONTROLLERS
 |--------------------------------------------------------------------------
 */
-use App\Http\Controllers\AuthController;
 
+// Auth
+use App\Http\Controllers\AuthController;
+use App\Http\Controllers\Auth\ForgotPasswordController;
+use App\Http\Controllers\Auth\ResetPasswordController;
+
+// Admin
 use App\Http\Controllers\Admin\DashboardController;
 use App\Http\Controllers\Admin\UserController;
 use App\Http\Controllers\Admin\BuildingController;
@@ -21,7 +26,9 @@ use App\Http\Controllers\Admin\IssueController;
 use App\Http\Controllers\Admin\PaymentController;
 use App\Http\Controllers\Admin\PasswordController as AdminPasswordController;
 
+// Tenant
 use App\Http\Controllers\Tenant\TenantDashboardController;
+use App\Http\Controllers\Tenant\TenantRoomController;
 use App\Http\Controllers\Tenant\ProfileController;
 use App\Http\Controllers\Tenant\PasswordController;
 use App\Http\Controllers\Tenant\TenantContractController;
@@ -29,15 +36,12 @@ use App\Http\Controllers\Tenant\TenantBillController;
 use App\Http\Controllers\Tenant\TenantPaymentController;
 use App\Http\Controllers\Tenant\TenantIssueController;
 
-use App\Http\Controllers\Tenant\TenantRoomController;
-use App\Http\Controllers\Auth\ForgotPasswordController;
-use App\Http\Controllers\Auth\ResetPasswordController;
-
 /*
 |--------------------------------------------------------------------------
 | HOME
 |--------------------------------------------------------------------------
 */
+
 Route::get('/', function () {
     return view('welcome');
 })->name('home');
@@ -47,6 +51,7 @@ Route::get('/', function () {
 | AUTH
 |--------------------------------------------------------------------------
 */
+
 Route::get('/login', [AuthController::class, 'showLogin'])->name('login');
 Route::post('/login', [AuthController::class, 'login'])->name('login.post');
 
@@ -60,14 +65,10 @@ Route::post('/logout', function () {
 
 /*
 |--------------------------------------------------------------------------
-| FORGOT / RESET PASSWORD ROUTES (NEW)
-|--------------------------------------------------------------------------
-| - /forgot-password: nhập email -> gửi link reset
-| - /reset-password/{token}: đặt mật khẩu mới
 | FORGOT / RESET PASSWORD
 |--------------------------------------------------------------------------
->>>>>>> feb1f02 (first commit)
 */
+
 Route::middleware('guest')->group(function () {
     Route::get('/forgot-password', [ForgotPasswordController::class, 'show'])
         ->name('password.request');
@@ -87,84 +88,122 @@ Route::middleware('guest')->group(function () {
 | ADMIN ROUTES
 |--------------------------------------------------------------------------
 */
+
 Route::middleware(['auth', 'role:admin'])
     ->prefix('admin')
     ->name('admin.')
     ->group(function () {
 
-        // Dashboard
-        Route::get('/dashboard', [DashboardController::class, 'index'])->name('dashboard');
+        /*
+        |--------------------------------------------------------------------------
+        | Dashboard
+        |--------------------------------------------------------------------------
+        */
+        Route::get('/dashboard', [DashboardController::class, 'index'])
+            ->name('dashboard');
 
-        // Users
-        Route::resource('users', UserController::class)->only(['index', 'store', 'destroy']);
+        /*
+        |--------------------------------------------------------------------------
+        | Users
+        |--------------------------------------------------------------------------
+        */
+        Route::resource('users', UserController::class)
+            ->only(['index', 'store', 'destroy']);
 
-        // Buildings
-        Route::resource('buildings', BuildingController::class)->only(['index', 'store', 'destroy']);
-        /**
-         * ROOMS
-         * ✅ Cần có edit + update để trang sửa chạy được
-         * Bạn đang dùng modal để thêm => không cần create/show
-         */
-        Route::resource('rooms', RoomController::class)->except(['create', 'show']); // index, store, edit, update, destroy
+        /*
+        |--------------------------------------------------------------------------
+        | Buildings
+        |--------------------------------------------------------------------------
+        */
+        Route::resource('buildings', BuildingController::class)
+            ->only(['index', 'store', 'destroy']);
 
-        // Rooms
-        Route::resource('rooms', RoomController::class)->except(['create', 'show']);
+        /*
+        |--------------------------------------------------------------------------
+        | Rooms
+        |--------------------------------------------------------------------------
+        */
+        Route::resource('rooms', RoomController::class)
+            ->except(['create', 'show']);
 
-        // Tenants
-        Route::resource('tenants', TenantController::class)->except(['create', 'show']);
-        /**
-         * CONTRACTS
-         * (Bạn đang dùng modal tạo) => không cần create/show
-         */
-        Route::resource('contracts', ContractController::class)->only(['index', 'store', 'edit', 'update', 'destroy']);
+        /*
+        |--------------------------------------------------------------------------
+        | Tenants
+        |--------------------------------------------------------------------------
+        */
+        Route::resource('tenants', TenantController::class)
+            ->except(['create', 'show']);
 
-        // Xem PDF inline (không tải)
-        Route::get('contracts/{contract}/view', [ContractController::class, 'view'])->name('contracts.view');
-
-        /**
-         * BILLS / INVOICES
-         */
-        Route::resource('bills', BillController::class)
-            ->parameters(['bills' => 'invoice']) // 🔥 QUAN TRỌNG
+        /*
+        |--------------------------------------------------------------------------
+        | Contracts
+        |--------------------------------------------------------------------------
+        */
+        Route::resource('contracts', ContractController::class)
             ->only(['index', 'store', 'edit', 'update', 'destroy']);
 
-        Route::get('bills/{invoice}/view', [BillController::class, 'view'])->name('bills.view');
+        Route::get('contracts/{contract}/view', [ContractController::class, 'view'])
+            ->name('contracts.view');
 
-        /**
-         * PAYMENTS (tenant upload proof -> admin approve)
-         */
-        Route::get('payments', [PaymentController::class, 'index'])->name('payments.index');
-
-        Route::get('payments/{payment}/view', [PaymentController::class, 'viewFile'])->name('payments.view');
-
-        Route::get('payments/{payment}/download', [PaymentController::class, 'downloadFile'])->name('payments.download');
-        // Contracts
-
-        Route::resource('contracts', ContractController::class)->only(['index', 'store', 'edit', 'update', 'destroy']);
-        Route::get('contracts/{contract}/view', [ContractController::class, 'view'])->name('contracts.view');
+        /*
+        |--------------------------------------------------------------------------
+        | Bills / Invoices
+        |--------------------------------------------------------------------------
+        */
         Route::resource('bills', BillController::class)
             ->parameters(['bills' => 'invoice'])
             ->only(['index', 'store', 'edit', 'update', 'destroy']);
 
-        Route::get('bills/{invoice}/view', [BillController::class, 'view'])->name('bills.view');
-        Route::get('bills/{invoice}/download', [BillController::class, 'download'])->name('bills.download');
+        Route::get('bills/{invoice}/view', [BillController::class, 'view'])
+            ->name('bills.view');
 
-        // Payments
-        Route::get('payments', [PaymentController::class, 'index'])->name('payments.index');
-        Route::get('payments/{payment}/view', [PaymentController::class, 'viewFile'])->name('payments.view');
-        Route::get('payments/{payment}/download', [PaymentController::class, 'downloadFile'])->name('payments.download');
-        Route::post('payments/{payment}/approve', [PaymentController::class, 'approve'])->name('payments.approve');
-        Route::post('payments/{payment}/reject', [PaymentController::class, 'reject'])->name('payments.reject');
+        Route::get('bills/{invoice}/download', [BillController::class, 'download'])
+            ->name('bills.download');
 
-        // Issues
-        Route::resource('issues', IssueController::class)->only(['index']);
-        Route::post('issues/{issue}/fixing', [IssueController::class, 'markFixing'])->name('issues.fixing');
-        Route::post('issues/{issue}/resolved', [IssueController::class, 'markResolved'])->name('issues.resolved');
+        /*
+        |--------------------------------------------------------------------------
+        | Payments
+        |--------------------------------------------------------------------------
+        */
+        Route::get('payments', [PaymentController::class, 'index'])
+            ->name('payments.index');
 
-        // password (admin change password inside admin)
-        // Password
-        Route::get('/password', [AdminPasswordController::class, 'index'])->name('password.index');
-        Route::post('/password', [AdminPasswordController::class, 'update'])->name('password.update');
+        Route::get('payments/{payment}/view', [PaymentController::class, 'viewFile'])
+            ->name('payments.view');
+
+        Route::get('payments/{payment}/download', [PaymentController::class, 'downloadFile'])
+            ->name('payments.download');
+
+        Route::post('payments/{payment}/approve', [PaymentController::class, 'approve'])
+            ->name('payments.approve');
+
+        Route::post('payments/{payment}/reject', [PaymentController::class, 'reject'])
+            ->name('payments.reject');
+
+        /*
+        |--------------------------------------------------------------------------
+        | Issues
+        |--------------------------------------------------------------------------
+        */
+        Route::resource('issues', IssueController::class)
+            ->only(['index']);
+
+        Route::post('issues/{issue}/fixing', [IssueController::class, 'markFixing'])
+            ->name('issues.fixing');
+
+        Route::post('issues/{issue}/resolved', [IssueController::class, 'markResolved'])
+            ->name('issues.resolved');
+
+        /*
+        |--------------------------------------------------------------------------
+        | Admin Password
+        |--------------------------------------------------------------------------
+        */
+        Route::get('/password', [AdminPasswordController::class, 'index'])
+            ->name('password.index');
+
+        Route::post('/password', [AdminPasswordController::class, 'update'])
+            ->name('password.update');
     });
 
 /*
@@ -172,47 +211,123 @@ Route::middleware(['auth', 'role:admin'])
 | TENANT ROUTES
 |--------------------------------------------------------------------------
 */
+
 Route::middleware(['auth', 'role:tenant'])
     ->prefix('tenant')
     ->name('tenant.')
     ->group(function () {
-        // ✅ Contracts (Tenant)
-        Route::get('/contracts', [TenantContractController::class, 'index'])->name('contracts.index');
-        Route::get('/contracts/{contract}/view', [TenantContractController::class, 'view'])->name('contracts.view');
 
-        // Dashboard
-        Route::get('/dashboard', [TenantDashboardController::class, 'index'])->name('dashboard');
+        /*
+        |--------------------------------------------------------------------------
+        | Dashboard
+        |--------------------------------------------------------------------------
+        */
+        Route::get('/dashboard', [TenantDashboardController::class, 'index'])
+            ->name('dashboard');
 
-        // Profile
-        Route::get('/profile', [ProfileController::class, 'index'])->name('profile.index');
-        // Dashboard
-        Route::get('/dashboard', [TenantDashboardController::class, 'index'])->name('dashboard');
-
+        /*
+        |--------------------------------------------------------------------------
+        | Rooms
+        |--------------------------------------------------------------------------
+        */
         Route::get('/rooms', [TenantRoomController::class, 'index'])
-        ->name('rooms.index');
-        // Profile
-        Route::get('/profile', [ProfileController::class, 'index'])->name('profile.index');
-        Route::post('/profile/update', [ProfileController::class, 'update'])->name('profile.update');
-        // Password
-        Route::get('/password', [PasswordController::class, 'index'])->name('password.index');
-        Route::post('/password', [PasswordController::class, 'update'])->name('password.update.index');
+            ->name('rooms.index');
 
-        // ✅ Bills (Tenant)
-        // Contracts
-        Route::get('/contracts', [TenantContractController::class, 'index'])->name('contracts.index');
-        Route::get('/contracts/{contract}/view', [TenantContractController::class, 'view'])->name('contracts.view');
+        /*
+        |--------------------------------------------------------------------------
+        | Profile
+        |--------------------------------------------------------------------------
+        */
+        Route::get('/profile', [ProfileController::class, 'index'])
+            ->name('profile.index');
+
+        Route::post('/profile/update', [ProfileController::class, 'update'])
+            ->name('profile.update');
+
+        /*
+        |--------------------------------------------------------------------------
+        | Contracts
+        |--------------------------------------------------------------------------
+        */
+        Route::get('/contracts', [TenantContractController::class, 'index'])
+            ->name('contracts.index');
+
+        Route::get('/contracts/{contract}/view', [TenantContractController::class, 'view'])
+            ->name('contracts.view');
+
         Route::post('/contracts/{contract}/renew', [TenantContractController::class, 'renew'])
-        ->name('contracts.renew');
+            ->name('contracts.renew');
 
-        // Bills
-        Route::get('/bills', [TenantBillController::class, 'index'])->name('bills.index');
-        Route::get('/bills/{invoice}/view', [TenantBillController::class, 'view'])->name('bills.view');
-        Route::get('/bills/{invoice}/download', [TenantBillController::class, 'download'])->name('bills.download');
+        /*
+        |--------------------------------------------------------------------------
+        | Bills / Invoices
+        |--------------------------------------------------------------------------
+        */
+        Route::get('/bills', [TenantBillController::class, 'index'])
+            ->name('bills.index');
 
+        Route::get('/invoices', [TenantBillController::class, 'index'])
+            ->name('invoices.index');
+
+        Route::get('/bills/{invoice}/view', [TenantBillController::class, 'view'])
+            ->name('bills.view');
+
+        Route::get('/invoices/{invoice}/view', [TenantBillController::class, 'view'])
+            ->name('invoices.view');
+
+        Route::get('/bills/{invoice}/download', [TenantBillController::class, 'download'])
+            ->name('bills.download');
+
+        Route::get('/invoices/{invoice}/download', [TenantBillController::class, 'download'])
+            ->name('invoices.download');
+
+        /*
+        |--------------------------------------------------------------------------
+        | Payments
+        |--------------------------------------------------------------------------
+        */
         Route::post('/bills/{invoice}/payment', [TenantPaymentController::class, 'store'])
             ->name('bills.payment.store');
 
-        // Issues
-        Route::get('/issues', [TenantIssueController::class, 'index'])->name('issues.index');
-        Route::post('/issues', [TenantIssueController::class, 'store'])->name('issues.store');
+        Route::post('/invoices/{invoice}/payment', [TenantPaymentController::class, 'store'])
+            ->name('invoices.payment.store');
+
+        /*
+        |--------------------------------------------------------------------------
+        | Issues / Incidents
+        |--------------------------------------------------------------------------
+        */
+        Route::get('/issues', [TenantIssueController::class, 'index'])
+            ->name('issues.index');
+
+        Route::get('/incidents', [TenantIssueController::class, 'index'])
+            ->name('incidents.index');
+
+        Route::post('/issues', [TenantIssueController::class, 'store'])
+            ->name('issues.store');
+
+        Route::post('/incidents', [TenantIssueController::class, 'store'])
+            ->name('incidents.store');
+
+        /*
+        |--------------------------------------------------------------------------
+        | Tenant Password
+        |--------------------------------------------------------------------------
+        */
+        Route::get('/password', [PasswordController::class, 'index'])
+            ->name('password.index');
+
+        Route::post('/password', [PasswordController::class, 'update'])
+            ->name('password.update');
+
+        /*
+        |--------------------------------------------------------------------------
+        | Alias route cũ
+        |--------------------------------------------------------------------------
+        | Một số file view cũ đang gọi route tenant.password.update.index.
+        | Giữ route này để tránh lỗi Route not defined.
+        |--------------------------------------------------------------------------
+        */
+        Route::post('/password/update', [PasswordController::class, 'update'])
+            ->name('password.update.index');
     });

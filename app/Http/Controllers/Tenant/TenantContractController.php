@@ -13,7 +13,14 @@ class TenantContractController extends Controller
 {
     public function index()
     {
-        $tenant = Tenant::where('user_id', auth()->id())->firstOrFail();
+        $tenant = Tenant::where('user_id', auth()->id())->first();
+
+        if (!$tenant) {
+            return view('tenant.contracts.index', [
+                'tenant' => null,
+                'contracts' => collect(),
+            ]);
+        }
 
         $contracts = Contract::with(['room'])
             ->where('tenant_id', $tenant->id)
@@ -41,6 +48,7 @@ class TenantContractController extends Controller
         if (!Storage::disk('public')->exists($relative)) {
             $contract->contract_file = $this->generatePdf($contract->id);
             $contract->save();
+
             $relative = str_replace('storage/', '', $contract->contract_file);
         }
 
@@ -82,6 +90,7 @@ class TenantContractController extends Controller
 
         $contract->update([
             'end_date' => $data['end_date'],
+            'contract_file' => null,
         ]);
 
         $contract->contract_file = $this->generatePdf($contract->id);
@@ -93,6 +102,10 @@ class TenantContractController extends Controller
     private function generatePdf(int $contractId): string
     {
         $contract = Contract::with(['tenant.user', 'room'])->findOrFail($contractId);
+
+        if (!view()->exists('admin.contracts.pdf')) {
+            abort(404, 'Chưa có file giao diện PDF hợp đồng: admin.contracts.pdf');
+        }
 
         $pdf = Pdf::loadView('admin.contracts.pdf', compact('contract'))->setPaper('a4');
 
